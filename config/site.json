@@ -251,5 +251,27 @@
       "boat": "docs/frames/16x9-cue-04.jpg",
       "fare": "docs/frames/16x9-cue-08.jpg"
     }
+  },
+  "icons": {
+    "_note": "tools/icons.py (decision 0018) draws `ico` and `apple_touch` from the one vector mark `source` with ffmpeg's SVG decoder; the ICO holds one PNG per size and the touch icon is flattened onto `background` so it is opaque. `stamp` holds the sha256 of the source, of these settings and of every output, so a mark changed without running the tool, or an output replaced by hand, fails the tests. `serve` maps each URL path at the site root to its file; tools/site.py copies them and links them in the page head.",
+    "source": "brand/favicon.svg",
+    "ico": {
+      "out": "brand/favicon.ico",
+      "sizes": [
+        32,
+        48
+      ]
+    },
+    "apple_touch": {
+      "out": "brand/apple-touch-icon.png",
+      "size": 180,
+      "background": "#1b1a17"
+    },
+    "stamp": "brand/icons.json",
+    "serve": {
+      "/favicon.ico": "brand/favicon.ico",
+      "/favicon.svg": "brand/favicon.svg",
+      "/apple-touch-icon.png": "brand/apple-touch-icon.png"
+    }
   }
 }

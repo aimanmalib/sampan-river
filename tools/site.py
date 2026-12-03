@@ -3,8 +3,9 @@
 python3 tools/site.py --media DIR --out DIR
 
 Reads config/site.json, site/lang/*.json, site/index.html, site/*.css|js and docs/MEASURED.md. Writes one
-HTML page per language, the videos, their posters, robots.txt and healthz into an empty output folder. A video
-whose sha256 differs from its row in docs/MEASURED.md stops the build: the page only ever serves measured files.
+HTML page per language, the videos, their posters, the site icons, robots.txt and healthz into an empty output
+folder. A video whose sha256 differs from its row in docs/MEASURED.md stops the build: the page only ever serves
+measured files.
 """
 import argparse
 import hashlib
@@ -161,6 +162,29 @@ def place(src, out_dir, sub, stem=None, expected=None):
     return f"/{sub}/{name}"
 
 
+def serve_icons(root, icons, out_dir):
+    """Copy each `icons.serve` file to its URL path under out_dir; return the head values (path?v=hash, sizes)."""
+    roles = {icons["ico"]["out"]: "icon_ico", icons["source"]: "icon_svg", icons["apple_touch"]["out"]: "icon_apple"}
+    values = {}
+    for url, rel in icons["serve"].items():
+        src = os.path.join(root, rel)
+        if not os.path.isfile(src):
+            raise BuildError(f"missing icon file {rel}")
+        if rel not in roles:
+            raise BuildError(f"icon {url} serves {rel}, which is not the source, the ICO or the touch icon")
+        dest = os.path.join(out_dir, url.lstrip("/"))
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(src, dest)
+        with open(dest, "rb") as f:
+            values[roles[rel]] = f"{url}?v={short_hash(f.read())}"
+    missing = sorted(set(roles.values()) - set(values))
+    if missing:
+        raise BuildError(f"icons.serve has no path for {', '.join(missing)}")
+    values["icon_ico_sizes"] = " ".join(f"{s}x{s}" for s in icons["ico"]["sizes"])
+    values["icon_apple_size"] = "{0}x{0}".format(icons["apple_touch"]["size"])
+    return values
+
+
 def jpeg_size(path):
     """(width, height) of a baseline or progressive JPEG, read from its SOF marker."""
     with open(path, "rb") as f:
@@ -216,6 +240,7 @@ def build(root, media_dir, out_dir):
         raise BuildError(f"{cfg['og_image']} is not vertical; previews crop it from a portrait image (decision 0014)")
     values["twitter_image"] = base + place(os.path.join(root, cfg["twitter_image"]), out_dir, "img", "twitter")
     values["og_video"] = base + values["vertical_src"]
+    values.update(serve_icons(root, cfg["icons"], out_dir))
 
     for asset in ("style.css", "copy.js", "share.js", "repo.js"):
         with open(os.path.join(root, "site", asset), "rb") as f:

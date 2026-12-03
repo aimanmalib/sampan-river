@@ -37,6 +37,7 @@ class SiteBuildTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="site-test-")
         self.root = os.path.join(self.tmp, "repo")
         shutil.copytree(os.path.join(ROOT, "site"), os.path.join(self.root, "site"))
+        shutil.copytree(os.path.join(ROOT, "brand"), os.path.join(self.root, "brand"))
         os.makedirs(os.path.join(self.root, "config"))
         os.makedirs(os.path.join(self.root, "docs", "frames"))
         shutil.copy(os.path.join(ROOT, "docs", "FACTS.md"), os.path.join(self.root, "docs", "FACTS.md"))
@@ -182,6 +183,40 @@ class SiteBuildTest(unittest.TestCase):
     def test_large_og_image_stops_the_build(self):
         self.write_cfg(og_image_max_bytes=10)
         with self.assertRaisesRegex(site.BuildError, "larger than"):
+            site.build(self.root, self.media, self.out)
+
+    def icon_links(self, html):
+        return re.findall(r'<link rel="(icon|apple-touch-icon)"[^>]*href="([^"?]+)\?v=[0-9a-f]{10}"', html)
+
+    def test_icons_are_served_from_the_root_and_linked_in_both_heads(self):
+        self.write_cfg()
+        site.build(self.root, self.media, self.out)
+        serve = self.cfg["icons"]["serve"]
+        for url, src in serve.items():
+            with open(os.path.join(self.out, url.lstrip("/")), "rb") as a, open(os.path.join(self.root, src), "rb") as b:
+                self.assertEqual(a.read(), b.read(), url)
+        for rel in ("index.html", "ms/index.html"):
+            head = self.page(rel).split("</head>")[0]
+            self.assertEqual(sorted(h for _, h in self.icon_links(head)), sorted(serve), rel)
+            size = self.cfg["icons"]["apple_touch"]["size"]
+            self.assertIn(f'sizes="{size}x{size}"', head)
+            self.assertNotIn("icon", self.page(rel).split("<body>")[1])
+
+    def test_icon_paths_come_from_config(self):
+        icons_cfg = dict(self.cfg["icons"])
+        icons_cfg["serve"] = {"/i/fav.ico": icons_cfg["ico"]["out"], "/i/fav.svg": icons_cfg["source"],
+                              "/i/touch.png": icons_cfg["apple_touch"]["out"]}
+        self.write_cfg(icons=icons_cfg)
+        site.build(self.root, self.media, self.out)
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "i", "fav.ico")))
+        self.assertEqual(sorted(h for _, h in self.icon_links(self.page("index.html"))),
+                         ["/i/fav.ico", "/i/fav.svg", "/i/touch.png"])
+
+    def test_missing_icon_file_stops_the_build(self):
+        self.write_cfg()
+        os.remove(os.path.join(self.root, self.cfg["icons"]["ico"]["out"]))
+        missing = "missing icon file " + re.escape(self.cfg["icons"]["ico"]["out"])
+        with self.assertRaisesRegex(site.BuildError, missing):
             site.build(self.root, self.media, self.out)
 
 
